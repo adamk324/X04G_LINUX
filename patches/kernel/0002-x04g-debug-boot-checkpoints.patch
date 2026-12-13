@@ -1,13 +1,5 @@
-From: X04G_LINUX <noreply@anthropic.com>
-Subject: [PATCH] x04g: debug boot checkpoints with PSCI reset (bring-up aid, no UART)
-
-When checkpoint N is reached and x04g_ckpt_cfg.reset_at == N, reset the board via
-PSCI SYSTEM_RESET. reset_at is 0 by default (no effect); test images patch it in the
-Image (magic "X04GCKPT"). Lets the reset time over USB show how far boot got.
-Checkpoints: 1..25 = boot stages, 10000*level + index = before each initcall.
----
 diff --git a/arch/arm64/kernel/setup.c b/arch/arm64/kernel/setup.c
-index 29c6100f0c..6097c5346f 100644
+index 29c6100f0..6097c5346 100644
 --- a/arch/arm64/kernel/setup.c
 +++ b/arch/arm64/kernel/setup.c
 @@ -278,6 +278,8 @@ u64 cpu_logical_map(unsigned int cpu)
@@ -55,18 +47,21 @@ index 29c6100f0c..6097c5346f 100644
  	bootmem_init();
  
 diff --git a/init/main.c b/init/main.c
-index 31f2bf5497..65bf16f9f6 100644
+index 31f2bf549..4ba10f72d 100644
 --- a/init/main.c
 +++ b/init/main.c
-@@ -26,6 +26,7 @@
+@@ -24,8 +24,10 @@
+ #include <linux/string.h>
+ #include <linux/ctype.h>
  #include <linux/delay.h>
++#include <linux/io.h>
  #include <linux/ioport.h>
  #include <linux/init.h>
 +#include <linux/arm-smccc.h>
  #include <linux/initrd.h>
  #include <linux/memblock.h>
  #include <linux/acpi.h>
-@@ -122,6 +123,8 @@
+@@ -122,6 +124,8 @@
  
  static int kernel_init(void *);
  
@@ -75,7 +70,7 @@ index 31f2bf5497..65bf16f9f6 100644
  /*
   * Debug helper: via this flag we know that we are in 'early bootup code'
   * where only the boot processor is running with IRQ disabled.  This means
-@@ -1006,7 +1009,9 @@ void start_kernel(void)
+@@ -1006,7 +1010,9 @@ void start_kernel(void)
  	boot_cpu_init();
  	page_address_init();
  	pr_notice("%s", linux_banner);
@@ -85,7 +80,7 @@ index 31f2bf5497..65bf16f9f6 100644
  	mm_core_init_early();
  	/* Static keys and static calls are needed by LSMs */
  	jump_label_init();
-@@ -1047,6 +1052,7 @@ void start_kernel(void)
+@@ -1047,6 +1053,7 @@ void start_kernel(void)
  	sort_main_extable();
  	trap_init();
  	mm_core_init();
@@ -93,7 +88,7 @@ index 31f2bf5497..65bf16f9f6 100644
  	maple_tree_init();
  	poking_init();
  	ftrace_init();
-@@ -1060,6 +1066,7 @@ void start_kernel(void)
+@@ -1060,6 +1067,7 @@ void start_kernel(void)
  	 * time - but meanwhile we still have a functioning scheduler.
  	 */
  	sched_init();
@@ -101,7 +96,7 @@ index 31f2bf5497..65bf16f9f6 100644
  
  	if (WARN(!irqs_disabled(),
  		 "Interrupts were enabled *very* early, fixing it\n"))
-@@ -1092,6 +1099,7 @@ void start_kernel(void)
+@@ -1092,6 +1100,7 @@ void start_kernel(void)
  	/* init some links before init_ISA_irqs() */
  	early_irq_init();
  	init_IRQ();
@@ -109,7 +104,7 @@ index 31f2bf5497..65bf16f9f6 100644
  	tick_init();
  	rcu_init_nohz();
  	timers_init();
-@@ -1101,6 +1109,7 @@ void start_kernel(void)
+@@ -1101,6 +1110,7 @@ void start_kernel(void)
  	vdso_setup_data_pages();
  	timekeeping_init();
  	time_init();
@@ -117,7 +112,7 @@ index 31f2bf5497..65bf16f9f6 100644
  
  	/* This must be after timekeeping is initialized */
  	random_init();
-@@ -1125,6 +1134,7 @@ void start_kernel(void)
+@@ -1125,6 +1135,7 @@ void start_kernel(void)
  	 * this. But we do want output early, in case something goes wrong.
  	 */
  	console_init();
@@ -125,7 +120,7 @@ index 31f2bf5497..65bf16f9f6 100644
  	if (panic_later)
  		panic("Too many boot %s vars at `%s'", panic_later,
  		      panic_param);
-@@ -1187,6 +1197,7 @@ void start_kernel(void)
+@@ -1187,6 +1198,7 @@ void start_kernel(void)
  	kcsan_init();
  
  	/* Do the rest non-__init'ed, we're now alive */
@@ -133,28 +128,189 @@ index 31f2bf5497..65bf16f9f6 100644
  	rest_init();
  
  	/*
-@@ -1409,6 +1420,29 @@ static int __init ignore_unknown_bootoption(char *param, char *val,
+@@ -1409,6 +1421,190 @@ static int __init ignore_unknown_bootoption(char *param, char *val,
  	return 0;
  }
  
 +/*
-+ * X04G bring-up aid (no UART on the target): when checkpoint N is reached and N equals
-+ * x04g_ckpt_cfg.reset_at, reset the board through PSCI SYSTEM_RESET. The reset time seen on
-+ * USB tells whether checkpoint N was reached. reset_at is 0 (disabled) in normal builds and is
-+ * patched in the Image (magic "X04GCKPT") by scripts/linux/lk-probes/mk-ckpt-images.sh.
++ * X04G bring-up aid (no UART on the target). x04g_ckpt_cfg is patched in the
++ * Image (magic "X04GCKPT") by the host-side image generator:
++ *   reset_at - checkpoint number that resets the board through PSCI
++ *              SYSTEM_RESET (X04G_CKPT_NO_RESET disables it),
++ *   flags    - X04G_CKPT_F_FB draws the checkpoint number on LK's
++ *              framebuffer, X04G_CKPT_F_WDT kicks the MediaTek watchdog.
++ * Checkpoints: 1..25 boot stages, 10000*level + index before each initcall.
 + */
-+struct x04g_ckpt_cfg { u32 magic0, magic1, reset_at, pad; };
++#define X04G_CKPT_NO_RESET	0xffffffffu
++#define X04G_CKPT_F_FB		0x1
++#define X04G_CKPT_F_WDT		0x2
++#define X04G_CKPT_F_HOLD	0x4	/* keep the last screen for 5 s before reset */
++
++#define X04G_FB_PHYS		0x7f1c0000ul	/* LK framebuffer, a8r8g8b8 */
++#define X04G_FB_WIDTH		480
++#define X04G_FB_HEIGHT		800
++#define X04G_FB_WINDOW		0x20000ul	/* 128 KiB, below NR_FIX_BTMAPS */
++#define X04G_WDT_BASE		0x10007000ul
++#define X04G_WDT_RST		0x08
++#define X04G_WDT_RST_KEY	0x1971
++
++struct x04g_ckpt_cfg { u32 magic0, magic1, reset_at, flags; };
 +__visible volatile struct x04g_ckpt_cfg x04g_ckpt_cfg __section(".data") __aligned(16) = {
 +	.magic0 = 0x47343058,	/* "X04G" */
 +	.magic1 = 0x54504b43,	/* "CKPT" */
++	.reset_at = X04G_CKPT_NO_RESET,
 +};
++
++/* 5x7 column font, only what the checkpoint text needs */
++static const u8 x04g_font[][5] = {
++	{ 0x3e, 0x51, 0x49, 0x45, 0x3e },	/* 0 */
++	{ 0x00, 0x42, 0x7f, 0x40, 0x00 },	/* 1 */
++	{ 0x42, 0x61, 0x51, 0x49, 0x46 },	/* 2 */
++	{ 0x21, 0x41, 0x45, 0x4b, 0x31 },	/* 3 */
++	{ 0x18, 0x14, 0x12, 0x7f, 0x10 },	/* 4 */
++	{ 0x27, 0x45, 0x45, 0x45, 0x39 },	/* 5 */
++	{ 0x3c, 0x4a, 0x49, 0x49, 0x30 },	/* 6 */
++	{ 0x01, 0x71, 0x09, 0x05, 0x03 },	/* 7 */
++	{ 0x36, 0x49, 0x49, 0x49, 0x36 },	/* 8 */
++	{ 0x06, 0x49, 0x49, 0x29, 0x1e },	/* 9 */
++	{ 0x7f, 0x40, 0x40, 0x40, 0x40 },	/* L */
++	{ 0x3e, 0x41, 0x41, 0x41, 0x22 },	/* C */
++	{ 0x00, 0x00, 0x00, 0x00, 0x00 },	/* space */
++};
++#define X04G_FONT_CHARS	"0123456789LC "
++#define X04G_FONT_SCALE	6
++
++/*
++ * Console coordinates are landscape 800x480; the LK framebuffer is portrait
++ * 480x800 and fbcon=rotate:3 (270 deg), so cx maps to the framebuffer row and
++ * cy to its column. One early_ioremap is at most NR_FIX_BTMAPS (65 pages), so
++ * each glyph gets its own small window.
++ */
++static void x04g_fb_px(void __iomem *fb, u32 base, u32 cx, u32 cy, u32 color)
++{
++	u32 fx, fy, off;
++
++	if (cx >= 800 || cy >= X04G_FB_WIDTH)
++		return;
++	fx = cy;
++	fy = X04G_FB_HEIGHT - 1 - cx;
++	off = (fy * X04G_FB_WIDTH + fx) * 4;
++	if (off < base || off + 4 > base + X04G_FB_WINDOW)
++		return;
++	writel(color, fb + (off - base));
++}
++
++static void x04g_fb_char(char c, u32 cx, u32 cy)
++{
++	const char *p = strchr(X04G_FONT_CHARS, c);
++	const u8 *g = x04g_font[p ? p - X04G_FONT_CHARS : 12];
++	u32 rx = cx - 4, rw = 6 * X04G_FONT_SCALE + 8;
++	u32 base = ((X04G_FB_HEIGHT - rx - rw) * X04G_FB_WIDTH * 4) & PAGE_MASK;
++	void __iomem *fb = early_ioremap(X04G_FB_PHYS + base, X04G_FB_WINDOW);
++	u32 gx, gy, x, y;
++
++	if (!fb)
++		return;
++	for (y = 0; y < 7 * X04G_FONT_SCALE + 8; y++)
++		for (x = 0; x < rw; x++)
++			x04g_fb_px(fb, base, rx + x, cy - 4 + y, 0xff000000);
++	for (gx = 0; gx < 5; gx++)
++		for (gy = 0; gy < 7; gy++)
++			if (g[gx] & (1 << gy))
++				for (y = 0; y < X04G_FONT_SCALE; y++)
++					for (x = 0; x < X04G_FONT_SCALE; x++)
++						x04g_fb_px(fb, base,
++							cx + gx * X04G_FONT_SCALE + x,
++							cy + gy * X04G_FONT_SCALE + y,
++							0xffffffff);
++	early_iounmap(fb, X04G_FB_WINDOW);
++}
++
++static void x04g_fb_fill(u32 cx, u32 cy, u32 w, u32 h, u32 color)
++{
++	u32 base = ((X04G_FB_HEIGHT - cx - w) * X04G_FB_WIDTH * 4) & PAGE_MASK;
++	void __iomem *fb = early_ioremap(X04G_FB_PHYS + base, X04G_FB_WINDOW);
++	u32 x, y;
++
++	if (!fb)
++		return;
++	for (y = 0; y < h; y++)
++		for (x = 0; x < w; x++)
++			x04g_fb_px(fb, base, cx + x, cy + y, color);
++	early_iounmap(fb, X04G_FB_WINDOW);
++}
++
++static u32 x04g_num(char *p, u32 v)
++{
++	char tmp[10];
++	u32 i = 0, j;
++
++	do {
++		tmp[i++] = '0' + v % 10;
++		v /= 10;
++	} while (v);
++	for (j = 0; j < i; j++)
++		p[j] = tmp[i - 1 - j];
++	return i;
++}
++
++static void x04g_fb_show(u32 n)
++{
++	static const u32 colors[8] = {
++		0xffff0000, 0xff00ff00, 0xff0000ff, 0xffffffff,
++		0xffffff00, 0xff00ffff, 0xffff00ff, 0xff000000,
++	};
++	char text[16];
++	u32 len = 0, width, cx, cy, i;
++
++	if (n >= 10000) {
++		text[len++] = 'L';
++		len += x04g_num(text + len, n / 10000);
++		text[len++] = ' ';
++		len += x04g_num(text + len, n % 10000);
++	} else {
++		text[len++] = 'C';
++		len += x04g_num(text + len, n);
++	}
++	text[len] = 0;
++
++	width = len * 6 * X04G_FONT_SCALE;
++	cx = 800 - width - 20;
++	cy = 20;
++
++	for (i = 0; i < len; i++)
++		x04g_fb_char(text[i], cx + i * 6 * X04G_FONT_SCALE, cy);
++	if (n == 2)	/* colour bar: verifies address, stride and channel order */
++		for (i = 0; i < 8; i++)
++			x04g_fb_fill(500 + i * 15, 100, 15, 40, colors[i]);
++}
++
++static void x04g_wdt_kick(void)
++{
++	void __iomem *wdt = early_ioremap(X04G_WDT_BASE, 0x1000);
++
++	if (!wdt)
++		return;
++	writel(X04G_WDT_RST_KEY, wdt + X04G_WDT_RST);
++	early_iounmap(wdt, 0x1000);
++}
 +
 +void x04g_ckpt(u32 n)
 +{
 +	struct arm_smccc_res res;
++	u32 flags = x04g_ckpt_cfg.flags;
 +
++	/* early_ioremap code is gone after free_initmem (checkpoint 25) */
++	if (flags && n >= 2 && n < 25) {
++		if (flags & X04G_CKPT_F_FB)
++			x04g_fb_show(n);
++		if (flags & X04G_CKPT_F_WDT)
++			x04g_wdt_kick();
++	}
 +	if (x04g_ckpt_cfg.reset_at != n)
 +		return;
++	if (flags & X04G_CKPT_F_HOLD)
++		mdelay(5000);
 +	arm_smccc_smc(0x84000009, 0, 0, 0, 0, 0, 0, 0, &res);	/* PSCI SYSTEM_RESET */
 +	for (;;)
 +		cpu_relax();
@@ -163,7 +319,7 @@ index 31f2bf5497..65bf16f9f6 100644
  static void __init do_initcall_level(int level, char *command_line)
  {
  	initcall_entry_t *fn;
-@@ -1420,8 +1454,10 @@ static void __init do_initcall_level(int level, char *command_line)
+@@ -1420,8 +1616,10 @@ static void __init do_initcall_level(int level, char *command_line)
  		   NULL, ignore_unknown_bootoption);
  
  	do_trace_initcall_level(initcall_level_names[level]);
@@ -175,7 +331,7 @@ index 31f2bf5497..65bf16f9f6 100644
  }
  
  static void __init do_initcalls(void)
-@@ -1437,6 +1473,7 @@ static void __init do_initcalls(void)
+@@ -1437,6 +1635,7 @@ static void __init do_initcalls(void)
  	for (level = 0; level < ARRAY_SIZE(initcall_levels) - 1; level++) {
  		/* Parser modifies command_line, restore it each time */
  		strcpy(command_line, saved_command_line);
@@ -183,7 +339,7 @@ index 31f2bf5497..65bf16f9f6 100644
  		do_initcall_level(level, command_line);
  	}
  
-@@ -1555,6 +1592,7 @@ static int __ref kernel_init(void *unused)
+@@ -1555,6 +1754,7 @@ static int __ref kernel_init(void *unused)
  {
  	int ret;
  
@@ -191,7 +347,7 @@ index 31f2bf5497..65bf16f9f6 100644
  	init_userspace_fs();
  
  	/*
-@@ -1588,6 +1626,7 @@ static int __ref kernel_init(void *unused)
+@@ -1588,6 +1788,7 @@ static int __ref kernel_init(void *unused)
  	do_sysctl_args();
  
  	if (ramdisk_execute_command) {
@@ -199,7 +355,7 @@ index 31f2bf5497..65bf16f9f6 100644
  		ret = run_init_process(ramdisk_execute_command);
  		if (!ret)
  			return 0;
-@@ -1665,6 +1704,7 @@ static noinline void __init kernel_init_freeable(void)
+@@ -1665,6 +1866,7 @@ static noinline void __init kernel_init_freeable(void)
  	lockup_detector_init();
  
  	smp_init();
@@ -207,7 +363,7 @@ index 31f2bf5497..65bf16f9f6 100644
  	sched_init_smp();
  
  	workqueue_init_topology();
-@@ -1673,6 +1713,7 @@ static noinline void __init kernel_init_freeable(void)
+@@ -1673,6 +1875,7 @@ static noinline void __init kernel_init_freeable(void)
  	page_alloc_init_late();
  
  	do_basic_setup();

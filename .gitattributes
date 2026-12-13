@@ -1,0 +1,4 @@
+# Keep shell scripts and kernel patches LF even on Windows checkouts:
+# CRLF breaks `git apply` and shebangs.
+*.patch text eol=lf
+*.sh text eol=lf
