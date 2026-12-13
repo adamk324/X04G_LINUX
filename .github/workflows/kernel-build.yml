@@ -114,6 +114,10 @@ jobs:
 
       - name: Emulated USB gadget self-test (QEMU + dummy_hcd, not hardware)
         run: |
+          if ! grep -q '^CONFIG_USB_DUMMY_HCD=m' build/out/.config; then
+            echo "skipped: CONFIG_USB_DUMMY_HCD is not a module in this config"
+            exit 0
+          fi
           KREL=$(grep '^kernel_release=' build/artifacts/build-info.txt | cut -d= -f2)
           EXTRA_MODULES="dummy_hcd.ko mii.ko usbnet.ko cdc_ether.ko cdc_ncm.ko cdc-acm.ko" \
             rootfs/test-initramfs/build.sh build/busybox-out/busybox \
@@ -146,6 +150,9 @@ jobs:
           if [ -f build/artifacts/build-info.txt ]; then
             KREL=$(grep '^kernel_release=' build/artifacts/build-info.txt | cut -d= -f2)
             FRAG=$(basename "$CONFIG_FRAGMENT" .config)
+            if [ -n "$CONFIG_FRAGMENT_EXTRA" ]; then
+              FRAG="${FRAG}-$(basename "$CONFIG_FRAGMENT_EXTRA" .config)"
+            fi
             echo "name=x04g-kernel-${KREL}-${FRAG}-${GITHUB_SHA::8}" >> "$GITHUB_OUTPUT"
           else
             echo "kernel build produced no build-info" >&2

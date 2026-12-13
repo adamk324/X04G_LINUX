@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-14 — real framebuffer address, hardware round 1
+
+- Stock Android's `atag,videolfb` (read over ADB, read-only) reports the LK framebuffer at
+  **0x7f2c0000**, 7 MiB VRAM, LCM `gc9503w_wvga_dsi_vdo_ctc` (video mode) - not 0x7f1c0000 as
+  the upstream DTS says. Patch 0003 corrects the DTS; patch 0002 draws at the real address.
+- Hardware round 1: minimal kernel bisected to `armv8_pmu_driver_init` (level 6 #492), then
+  with `CONFIG_ARM_PMU=n` to `inet6_init` (#503); the hang point moves with the config.
+  lscorcia's pmOS config and the unpatched 512 MiB DTB hang the same way (no USB, ~63 s
+  watchdog). `maxcpus=1` panics instead. USB gadget has never appeared.
+- `docs/LSCORCIA_BOOT_COMPARISON.md`: his exact boot recipe and the difference list.
+- `scripts/windows/x04g-bisect.ps1` (adaptive checkpoint bisection) and
+  `scripts/windows/mk-ckpt-image.ps1` (header v0/v2, self-tested against stock boot.img).
+
 ## 2026-12-13 — Phase 1A: panel checkpoint trace, watchdog kick, initcall map in CI
 
 - `patches/kernel/0002`: `reset_at` now defaults to `0xFFFFFFFF`. Checkpoint `0` (first level-0

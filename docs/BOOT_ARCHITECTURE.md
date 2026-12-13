@@ -22,7 +22,10 @@ Facts (community, unverified on your unit):
   vbmeta**; images built with a generic Android layout reportedly did not boot. [DOC: Informatic]
   → our `mkbootimg-from-stock.sh` clones every header field from *your* stock `boot.img`.
 - The x04g DTS keeps `console=tty0` + 921600 UART and a simple-framebuffer at `0x7f1c0000`
-  (LK leaves the panel initialised, 480×800 a8r8g8b8). [SRC]
+  (LK leaves the panel initialised, 480×800 a8r8g8b8). [SRC] The stock firmware's
+  `atag,videolfb` actually reports the framebuffer at `0x7f2c0000` (7 MiB VRAM, LCM
+  `gc9503w_wvga_dsi_vdo_ctc` = video mode) [HW: read from stock Android], so patch 0003
+  corrects the DTS address.
 - lscorcia reports running postmarketOS with the **netboot** initramfs hook (rootfs over USB) on
   the x04g (pmaports MR !8525/!8526). [DOC] — this is the recommended first-boot method: no rootfs
   on eMMC needed.

@@ -47,7 +47,7 @@ Stale documents I will correct (not delete history):
      the last CI run failed its QEMU smoke test [SRC].
    - Add a flags field: bit 0 = draw checkpoints on the panel, bit 1 = kick the watchdog.
    - From checkpoint 2 on (after `early_ioremap_init`), draw the checkpoint number straight
-     into LK's framebuffer: `0x7f1c0000`, `a8r8g8b8`, stride 1920, 480x800, pre-rotated for
+     into LK's framebuffer: `0x7f2c0000` (from stock `atag,videolfb`), `a8r8g8b8`, stride 1920, 480x800, pre-rotated for
      `fbcon=rotate:3` [SRC: pinned DTS; [?] until seen on hardware]. A colour bar at checkpoint
      2 proves address + format.
    - Kick the MTK watchdog (`0x10007000`, reload register `+0x08`, key `0x1971`

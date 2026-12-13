@@ -146,7 +146,7 @@ index 31f2bf549..4ba10f72d 100644
 +#define X04G_CKPT_F_WDT		0x2
 +#define X04G_CKPT_F_HOLD	0x4	/* keep the last screen for 5 s before reset */
 +
-+#define X04G_FB_PHYS		0x7f1c0000ul	/* LK framebuffer, a8r8g8b8 */
++#define X04G_FB_PHYS		0x7f2c0000ul	/* LK framebuffer (atag,videolfb), a8r8g8b8 */
 +#define X04G_FB_WIDTH		480
 +#define X04G_FB_HEIGHT		800
 +#define X04G_FB_WINDOW		0x20000ul	/* 128 KiB, below NR_FIX_BTMAPS */

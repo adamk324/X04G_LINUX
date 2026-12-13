@@ -1,18 +1,21 @@
 # STATUS
 
-Updated: 2026-12-13
+Updated: 2026-12-14
 
-- **Last result:** Phase 1A artifacts ready. Full-config kernel artifact + initcall map
-  (level 6 = 575 entries, level 7 = 97) and a minimal bring-up kernel artifact
-  (`x04g.config` + `x04g-bringup.config`: OPTEE/TEE/DRM/MMC/audio/thermal off, USB gadget
-  serial + pwrap/PMIC/clocks/pinctrl kept). The CI runs are red only because the emulated
-  USB self-test cannot run in the minimal config (dummy_hcd disabled) - the kernel build
-  and artifact upload succeeded.
-- **Also found:** two identical stock `boot.img` backups (SHA-256 `CADD9BC1…`, matching the
-  hash recorded in the docs) at
-  `E:\X04G_clock_linux\X04G_LINUX\backups\adb-20261108-1730\partitions\boot.bin` and
-  `E:\MIsmartclock_Rombuilder\dump\boot.bin`; the pmOS config gist and the two pmaports MRs
-  (initramfs fixes, project moved to `gitlab.nura.eco/nura/pmaports`).
-- **Next step:** connect the clock (ADB authorized) and run the early framebuffer test
-  (`build\hw\x04g-E05-fbtest.img`), then the trace image. Nothing has been booted yet.
-- **Hardware:** not touched this session. Nothing written to the clock.
+- **Last result (hardware):** all kernel variants so far hang in level 6 with no USB and a
+  ~63 s watchdog reset. Adaptive bisection: `armv8_pmu_driver_init` (#492), then with
+  `CONFIG_ARM_PMU=n` `inet6_init` (#503) - the point moves with the config, suggesting a
+  time-dependent failure (IRQ storm / RCU / memory) rather than one driver.
+  lscorcia's pmOS config hangs the same way; the unpatched 512 MiB DTB too; `maxcpus=1`
+  panics (reset ~13 s) instead of hanging.
+- **Display breakthrough:** stock Android over ADB (read-only) shows
+  `atag,videolfb` = **0x7f2c0000**, 7 MiB VRAM, LCM `gc9503w_wvga_dsi_vdo_ctc`
+  (video mode). The DTS's 0x7f1c0000 was wrong. Patch 0003 corrects it and patch 0002 now
+  draws the checkpoint trace there.
+- **Next step:** rebuild with the corrected framebuffer address, then boot the early
+  checkpoint image (`C5` + hold) and the trace image. If the numbers appear, the hang can be
+  read from a photo instead of bisected blindly.
+- **USB:** never enumerated in any Linux boot; MUSB/gadget/PHY probe fails silently.
+- **Backups:** two identical stock `boot.img` copies (SHA-256 `CADD9BC1…`). No full verified
+  eMMC backup yet.
+- **Safety:** only `fastboot boot` used. Nothing written to the clock.

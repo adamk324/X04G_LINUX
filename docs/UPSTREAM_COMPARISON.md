@@ -21,7 +21,9 @@ framebuffer@7f1c0000 { compatible = "simple-framebuffer";
 fbcon=rotate:3
 ```
 
-This is the address/format used by the early checkpoint trace.
+The stock firmware's `atag,videolfb` on our unit reports the framebuffer at
+`0x7f2c0000` (7 MiB VRAM, video-mode LCM), so patch 0003 corrects the DTS address;
+the upstream value is quoted above for reference.
 
 ## Kernel config
 

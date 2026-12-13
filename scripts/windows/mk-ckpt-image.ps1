@@ -35,6 +35,8 @@ param(
     [Parameter(ParameterSetName = 'Build')][switch]$Hold,
     [Parameter(ParameterSetName = 'Build')][string]$Out,
     [Parameter(ParameterSetName = 'Build')][string]$CmdlineExtra = '',
+    [Parameter(ParameterSetName = 'Build')][string]$Cmdline = '',
+    [Parameter(ParameterSetName = 'Build')][int]$HeaderVersion = -1,
     [Parameter(Mandatory, ParameterSetName = 'SelfTest')][string]$SelfTestStock,
     [string]$RepoRoot
 )
@@ -92,9 +94,9 @@ function New-BootImage {
         [uint32]$TagsAddr, [uint32]$PageSize, [uint32]$OsVersion,
         [byte[]]$Id, [uint64]$DtbAddr,
         [byte[]]$RecoveryDtbo = @(), [uint64]$RecoveryDtboOffset = 0,
-        [string]$Cmdline = ''
+        [string]$Cmdline = '', [uint32]$HeaderVersion = 2
     )
-    $headerSize = 1660
+    $headerSize = if ($HeaderVersion -eq 2) { 1660 } else { 1632 }
     $hdr = New-Object byte[] $headerSize
     [Text.Encoding]::ASCII.GetBytes('ANDROID!').CopyTo($hdr, 0)
     [BitConverter]::GetBytes([uint32]$Kernel.Length).CopyTo($hdr, 8)
@@ -105,17 +107,19 @@ function New-BootImage {
     [BitConverter]::GetBytes($SecondAddr).CopyTo($hdr, 28)
     [BitConverter]::GetBytes($TagsAddr).CopyTo($hdr, 32)
     [BitConverter]::GetBytes($PageSize).CopyTo($hdr, 36)
-    [BitConverter]::GetBytes([uint32]2).CopyTo($hdr, 40)          # header_version
+    [BitConverter]::GetBytes($HeaderVersion).CopyTo($hdr, 40)
     [BitConverter]::GetBytes($OsVersion).CopyTo($hdr, 44)
     $cmd = [Text.Encoding]::ASCII.GetBytes($Cmdline)
     if ($cmd.Length -ge 512) { throw "cmdline too long ($($cmd.Length) bytes)" }
     $cmd.CopyTo($hdr, 64)
     if ($null -ne $Id -and $Id.Length -gt 0) { [Array]::Copy($Id, 0, $hdr, 576, [Math]::Min($Id.Length, 32)) }
-    [BitConverter]::GetBytes([uint32]$RecoveryDtbo.Length).CopyTo($hdr, 1632)
-    [BitConverter]::GetBytes($RecoveryDtboOffset).CopyTo($hdr, 1636)
-    [BitConverter]::GetBytes([uint32]$headerSize).CopyTo($hdr, 1644)
-    [BitConverter]::GetBytes([uint32]$Dtb.Length).CopyTo($hdr, 1648)
-    [BitConverter]::GetBytes($DtbAddr).CopyTo($hdr, 1652)
+    if ($HeaderVersion -eq 2) {
+        [BitConverter]::GetBytes([uint32]$RecoveryDtbo.Length).CopyTo($hdr, 1632)
+        [BitConverter]::GetBytes($RecoveryDtboOffset).CopyTo($hdr, 1636)
+        [BitConverter]::GetBytes([uint32]$headerSize).CopyTo($hdr, 1644)
+        [BitConverter]::GetBytes([uint32]$Dtb.Length).CopyTo($hdr, 1648)
+        [BitConverter]::GetBytes($DtbAddr).CopyTo($hdr, 1652)
+    }
 
     $ms = New-Object IO.MemoryStream
     $writePadded = {
@@ -174,7 +178,8 @@ if ($PSCmdlet.ParameterSetName -eq 'SelfTest') {
         -Dtb $s.Dtb -KernelAddr $s.KernelAddr -RamdiskAddr $s.RamdiskAddr `
         -SecondAddr $s.SecondAddr -TagsAddr $s.TagsAddr -PageSize $s.PageSize `
         -OsVersion $s.OsVersion -Id $s.Id -DtbAddr $s.DtbAddr -Cmdline $s.Cmdline `
-        -RecoveryDtbo $s.RecoveryDtbo -RecoveryDtboOffset $s.RecoveryDtboOffset
+        -RecoveryDtbo $s.RecoveryDtbo -RecoveryDtboOffset $s.RecoveryDtboOffset `
+        -HeaderVersion $s.HeaderVersion
     # A partition dump is larger than the boot image itself; compare the image
     # prefix and require the rest to be padding only.
     $same = ($orig.Length -ge $rebuilt.Length)
@@ -219,11 +224,14 @@ $dtbBytes = [IO.File]::ReadAllBytes((Resolve-Path $Dtb))
 $kernel = (Compress-Gzip $image) + $dtbBytes
 $ramdisk = [IO.File]::ReadAllBytes((Resolve-Path $Initramfs))
 
-$cmdline = "$($cfg['NATIVE64_BOOTOPT']) console=tty0 console=ttyGS0,115200 loglevel=7 panic=10 clk_ignore_unused pd_ignore_unused $CmdlineExtra".Trim()
+$cmdline = if ($Cmdline) { $Cmdline } else {
+    "$($cfg['NATIVE64_BOOTOPT']) console=tty0 console=ttyGS0,115200 loglevel=7 panic=10 clk_ignore_unused pd_ignore_unused $CmdlineExtra".Trim()
+}
 $outPath = if ($Out) { $Out } else { Join-Path (Split-Path $KernelGz) ("x04g-ckpt-{0}.img" -f $Checkpoint) }
 $outDir = Split-Path -Parent $outPath
 if ($outDir) { New-Item -ItemType Directory -Force -Path $outDir | Out-Null }
 
+$hv = if ($HeaderVersion -ge 0) { [uint32]$HeaderVersion } else { [uint32](ConvertTo-Num $cfg['BOOTIMG_HEADER_VERSION']) }
 $img = New-BootImage -Kernel $kernel -Ramdisk $ramdisk -Second @() -Dtb $dtbBytes `
     -KernelAddr ([uint32](ConvertTo-Num $cfg['NATIVE64_KERNEL_ADDR'])) `
     -RamdiskAddr ([uint32](ConvertTo-Num $cfg['BOOTIMG_RAMDISK_ADDR'])) `
@@ -233,6 +241,6 @@ $img = New-BootImage -Kernel $kernel -Ramdisk $ramdisk -Second @() -Dtb $dtbByte
     -OsVersion (Get-OsVersion $cfg['BOOTIMG_OS_VERSION'] $cfg['BOOTIMG_OS_PATCH_LEVEL']) `
     -Id (New-Object byte[] 32) `
     -DtbAddr ([uint64](ConvertTo-Num $cfg['BOOTIMG_DTB_ADDR'])) `
-    -Cmdline $cmdline
+    -Cmdline $cmdline -HeaderVersion $hv
 [IO.File]::WriteAllBytes($outPath, $img)
-"built {0}: checkpoint={1} flags={2} cmdline='{3}' size={4}" -f $outPath, $Checkpoint, $flags, $cmdline, $img.Length
+"built {0}: checkpoint={1} flags={2} header=v{3} cmdline='{4}' size={5}" -f $outPath, $Checkpoint, $flags, $hv, $cmdline, $img.Length

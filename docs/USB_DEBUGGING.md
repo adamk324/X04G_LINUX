@@ -91,7 +91,7 @@ boots the images unattended and records the reset time.
 Fast reset (≲6 s) = checkpoint reached; ~60 s = not reached (LK watchdog).
 
 `reset_at = 0xFFFFFFFF` disables the reset. The `flags` field turns on extra debug output:
-bit 0 draws the checkpoint number on LK's framebuffer (`0x7f1c0000`, a8r8g8b8, fbcon rotate:3),
+bit 0 draws the checkpoint number on LK's framebuffer (`0x7f2c0000`, a8r8g8b8, fbcon rotate:3),
 bit 1 kicks the MTK watchdog at every checkpoint (so a slow boot is not mistaken for a hang),
 bit 2 holds the screen for 5 s before the reset (for photographing an early checkpoint).
 

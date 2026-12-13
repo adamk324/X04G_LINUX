@@ -1,0 +1,16 @@
+diff --git a/arch/arm64/boot/dts/mediatek/mt8167-xiaomi-x04g.dts b/arch/arm64/boot/dts/mediatek/mt8167-xiaomi-x04g.dts
+index 169a8314d..ebab3b669 100644
+--- a/arch/arm64/boot/dts/mediatek/mt8167-xiaomi-x04g.dts
++++ b/arch/arm64/boot/dts/mediatek/mt8167-xiaomi-x04g.dts
+@@ -25,9 +25,9 @@ chosen {
+ 
+ 		stdout-path = &framebuffer0;
+ 
+-		framebuffer0: framebuffer@7f1c0000 {
++		framebuffer0: framebuffer@7f2c0000 {
+ 			compatible = "simple-framebuffer";
+-			reg = <0x0 0x7f1c0000 0x0 (800 * 480 * 4)>;
++			reg = <0x0 0x7f2c0000 0x0 (800 * 480 * 4)>;
+ 			width = <480>;
+ 			height = <800>;
+ 			stride = <(480 * 4)>;
