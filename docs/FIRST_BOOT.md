@@ -1,5 +1,10 @@
 # First Linux boot — RAM only (`fastboot boot`)
 
+> **Note (2026-12-13):** the T4/T5/T6 conclusions below ("kernel most likely never executes
+> on the native 64-bit path") were disproved by the checkpoint probes: LK's native 64N2 path
+> runs our kernel, which hangs later in initcall level 6/7. The zimage64 route is abandoned.
+> Current state: [../STATUS.md](../STATUS.md).
+
 ## Hardware results so far
 
 | Date | Image | Result |

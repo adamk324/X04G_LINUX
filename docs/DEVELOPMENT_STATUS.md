@@ -1,5 +1,8 @@
 # Development status
 
+Current state and next step are kept in [../STATUS.md](../STATUS.md); this page is the
+milestone table and the build record.
+
 Legend: **source** = checked by reading source code · **built** = compiled successfully ·
 **emulated** = tested in an emulator · **hardware** = tested on the X04G.
 
@@ -8,8 +11,8 @@ Legend: **source** = checked by reading source code · **built** = compiled succ
 | 1 Research | done (source/docs level): see HARDWARE_RESEARCH, BOOT_ARCHITECTURE, KERNEL_DEVELOPMENT, DISTRO_SELECTION |
 | 2 Dev environment | scripts + CI workflow written; repo pushed to GitHub; local cloud build OK; GitHub Actions verified (run #2 green, artifact uploaded) |
 | 3 Kernel compilation | done: reproducible build locally and in CI (built, not booted) |
-| 4 Device preparation | unit facts measured over ADB (unlocked, 32-bit stock kernel, 1 GiB, memory map); **backup still needed** |
-| 5 First Linux boot | **ready to test:** `x04g-diag-boot.img` built from your stock header; LK requirements derived from your `lk.bin` (BOOT_ARCHITECTURE); kernel + initramfs smoke-booted in QEMU (emulated). Procedure: FIRST_BOOT.md |
+| 4 Device preparation | unit facts measured over ADB (unlocked, 32-bit stock kernel, 1 GiB, memory map); partial partition backups exist, **full verified backup still needed before any eMMC write** |
+| 5 First Linux boot | **in progress (hardware):** LK's native 64-bit path runs our kernel; checkpoints C00-C22 reached, hang in initcall level 6/7, no USB/screen yet. Bisection tooling: patches/kernel/0002, USB_DEBUGGING.md |
 | 6–8 | not started |
 
 ## Build results

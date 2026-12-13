@@ -14,6 +14,9 @@ OUT="${2:-$ROOT/build/out}"
 ART="$ROOT/build/artifacts"
 JOBS="${JOBS:-$(nproc)}"
 FRAG="${CONFIG_FRAGMENT:-$ROOT/configs/x04g.config}"
+FRAG_EXTRA="${CONFIG_FRAGMENT_EXTRA:-}"
+FRAG_MERGED="$(mktemp)"; trap 'rm -f "$FRAG_MERGED"' EXIT
+cat "$FRAG" ${FRAG_EXTRA:+"$FRAG_EXTRA"} > "$FRAG_MERGED"
 export ARCH=arm64
 export CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}"
 # CROSS_COMPILE may be "ccache aarch64-linux-gnu-"; strip the wrapper for metadata
@@ -27,16 +30,20 @@ export KBUILD_BUILD_TIMESTAMP="$(git -C "$SRC" log -1 --format=%cd --date=rfc282
 export SOURCE_DATE_EPOCH="$(git -C "$SRC" log -1 --format=%ct)"
 
 mkdir -p "$OUT" "$ART"
+# Absolute paths: the script cd's into the kernel tree before invoking make.
+OUT="$(cd "$OUT" && pwd)"
+ART="$(cd "$ART" && pwd)"
 LOG="$ART/build.log"
 : > "$LOG"
 run() { echo "+ $*" | tee -a "$LOG"; "$@" 2>&1 | tee -a "$LOG"; }
 
 cd "$SRC"
 run make O="$OUT" defconfig
-run scripts/kconfig/merge_config.sh -m -O "$OUT" "$OUT/.config" "$FRAG"
+run scripts/kconfig/merge_config.sh -m -O "$OUT" "$OUT/.config" "$FRAG_MERGED"
 run make O="$OUT" olddefconfig
 
-# Report fragment options that did not survive (missing deps / renamed symbols)
+# Report fragment options that did not survive (missing deps / renamed symbols).
+# Only the last value of each symbol counts (an extra fragment may override the base).
 echo "== config fragment check ==" | tee -a "$LOG"
 MISSING=0
 while IFS= read -r line; do
@@ -48,7 +55,8 @@ while IFS= read -r line; do
     elif [ "$have" != "$want" ]; then
         echo "WARN: $sym wanted $want, got ${have:-unset}" | tee -a "$LOG"; MISSING=1
     fi
-done < "$FRAG"
+done < <(awk '/^[A-Za-z_][A-Za-z0-9_]*=/ { last[$1] = $0 } END { for (k in last) print last[k] }' \
+         "$FRAG_MERGED" | sort)
 [ "$MISSING" = 0 ] && echo "all fragment options applied" | tee -a "$LOG"
 
 run make O="$OUT" -j"$JOBS" Image.gz modules dtbs
@@ -90,7 +98,7 @@ kernel_repo=$KERNEL_REPO
 kernel_branch=$KERNEL_BRANCH
 kernel_commit=$(git -C "$SRC" rev-parse HEAD)
 project_commit=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)
-config_fragment=$(basename "$FRAG")
+config_fragment=$(basename "$FRAG")${FRAG_EXTRA:+"+$(basename "$FRAG_EXTRA")"}
 patches=$(ls "$ROOT"/patches/kernel/*.patch 2>/dev/null | xargs -r -n1 basename | tr '\n' ' ')
 toolchain=$(${TC_PREFIX}gcc --version | head -1)
 binutils=$(${TC_PREFIX}ld --version | head -1)

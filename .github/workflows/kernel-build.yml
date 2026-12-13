@@ -24,6 +24,10 @@ on:
         description: 'Config fragment under configs/ (stable: x04g.config)'
         default: 'x04g.config'
         required: true
+      extra_fragment:
+        description: 'Optional second fragment merged after the first (e.g. x04g-bringup.config)'
+        default: ''
+        required: false
 
 permissions:
   contents: read
@@ -39,6 +43,7 @@ jobs:
     timeout-minutes: 120
     env:
       CONFIG_FRAGMENT: ${{ github.workspace }}/configs/${{ inputs.config_fragment || 'x04g.config' }}
+      CONFIG_FRAGMENT_EXTRA: ${{ inputs.extra_fragment && format('{0}/configs/{1}', github.workspace, inputs.extra_fragment) || '' }}
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 2G
       CCACHE_COMPILERCHECK: content

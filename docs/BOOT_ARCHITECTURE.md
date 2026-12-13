@@ -65,7 +65,11 @@ Our image keeps those offsets except kernel → `0x40080000`, and sets `bootopt=
 Unresolved: where LK stages the compressed kernel before inflating (if it overlapped the
 destination, inflating would fail with "decompress kernel image fail!!!").
 
-## Boot mode decision (2026-11-08)
+## Boot mode decision (2026-11-08, corrected 2026-12-13)
+
+**Correction:** later checkpoint probes showed the native 64N2 path *does* start our kernel
+(C00-C22 reached). The paragraph below describes the earlier, wrong conclusion and the
+zimage64 detour; the zimage64 route is no longer used.
 
 LK's native 64-bit path (`bootopt=…,64N2`, Image.gz-dtb at 0x40080000) was tried three times:
 LK always reported `Booting OKAY`, but no kernel activity was ever observed (no USB, no screen

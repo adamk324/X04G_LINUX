@@ -84,10 +84,24 @@ Manual access: PuTTY → Serial → COMy (any baud), or `telnet 172.16.42.1` (en
 ## Boot checkpoints (no USB, no screen needed)
 
 When even the USB gadget never appears, `patches/kernel/0002` lets the kernel reset the board at
-checkpoint N (PSCI SYSTEM_RESET). `scripts/linux/lk-probes/mk-ckpt-images.sh` builds one image per
-N by patching `x04g_ckpt_cfg.reset_at` (magic `X04GCKPT`) in the Image;
-`scripts/windows/x04g-probe-batch.ps1` boots them unattended and records the reset time.
+checkpoint N (PSCI SYSTEM_RESET). The 16-byte config block (magic `X04GCKPT`) in the Image is
+patched by `scripts/windows/mk-ckpt-image.ps1` (Windows) or
+`scripts/linux/lk-probes/mk-ckpt-images.sh` (CI/WSL); `scripts/windows/x04g-probe-batch.ps1`
+boots the images unattended and records the reset time.
 Fast reset (≲6 s) = checkpoint reached; ~60 s = not reached (LK watchdog).
+
+`reset_at = 0xFFFFFFFF` disables the reset. The `flags` field turns on extra debug output:
+bit 0 draws the checkpoint number on LK's framebuffer (`0x7f1c0000`, a8r8g8b8, fbcon rotate:3),
+bit 1 kicks the MTK watchdog at every checkpoint (so a slow boot is not mistaken for a hang),
+bit 2 holds the screen for 5 s before the reset (for photographing an early checkpoint).
+
+A single *trace* image (`-Draw -KickWdt`, `reset_at = 24`) is usually enough: film the panel,
+the last number shown is the initcall that hangs. Example:
+
+```powershell
+.\scripts\windows\mk-ckpt-image.ps1 -KernelGz boot\Image.gz -Dtb boot\mt8167-xiaomi-x04g.dtb `
+    -Initramfs x04g-diag-initramfs.cpio.gz -Checkpoint 24 -Draw -KickWdt -Out build\trace.img
+```
 
 | N | Location |
 |---|---|

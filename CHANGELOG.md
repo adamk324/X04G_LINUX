@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-13 — Phase 1A: panel checkpoint trace, watchdog kick, initcall map in CI
+
+- `patches/kernel/0002`: `reset_at` now defaults to `0xFFFFFFFF`. Checkpoint `0` (first level-0
+  initcall) collided with the old "disabled" value, which is why the last CI run failed its QEMU
+  smoke test. New `flags` field: draw the checkpoint number on LK's framebuffer
+  (`0x7f1c0000`, a8r8g8b8, fbcon rotate:3), kick the MTK watchdog (`0x10007000`), optional 5 s
+  hold before the reset.
+- CI: `initcall-map.json` is generated from `vmlinux` + `System.map` and uploaded with the
+  kernel artifact; artifact upload no longer depends on the QEMU smoke test; the zimage64
+  test-image step is removed (LK's native 64N2 path is the one that runs our kernel).
+- `scripts/windows/mk-ckpt-image.ps1`: Windows-native checkpoint image builder (no WSL/Python),
+  self-tested byte-for-byte against the stock `boot.img` backup.
+- `.gitattributes`: keep `*.patch` / `*.sh` LF on Windows checkouts.
+
 ## 2026-11-08 — checkpoint batch 1: hang is in initcall level 6/7
 
 - C00…C22 reset in ~3 s (reached); C24/C25 hit the ~62.8 s watchdog. The kernel boots through

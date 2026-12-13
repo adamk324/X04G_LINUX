@@ -33,4 +33,6 @@ device-tree/ rootfs/ interface/      future milestones
 
 ## Status
 
-See [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md). Nothing has been tested on hardware yet.
+See [STATUS.md](STATUS.md) for the current state and [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md)
+for the milestone table. Hardware bring-up is in progress: the kernel boots on the
+clock through initcall levels 0-5 and currently hangs in level 6/7 (being bisected).
