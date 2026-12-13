@@ -6,4 +6,6 @@
 !/rootfs/**/*.bin
 __pycache__/
 /backups/
+/logs/
 /tools/
+/artifacts-*/

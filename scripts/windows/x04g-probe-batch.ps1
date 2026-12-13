@@ -17,7 +17,7 @@ param(
     [Parameter(Mandatory)][string[]]$Images,
     [string]$PlatformTools = "F:\platform-tools-latest-windows\platform-tools",
     [int]$Timeout = 75,
-    [string]$LogDir = (Join-Path $PSScriptRoot "..\..\logs")
+    [string]$LogDir = (Join-Path (Get-Location) "logs")
 )
 $ErrorActionPreference = "Stop"
 $fastboot = Join-Path $PlatformTools "fastboot.exe"
@@ -29,13 +29,29 @@ function Test-Usb([string]$pattern) {
     [bool](Get-CimInstance Win32_PnPEntity -Filter "PNPDeviceID LIKE 'USB%'" -ErrorAction SilentlyContinue |
         Where-Object { $_.PNPDeviceID -match $pattern })
 }
-function Wait-Fastboot([int]$seconds = 120) {
-    $sw = [Diagnostics.Stopwatch]::StartNew(); $kicked = $false
+function Test-Adb {
+    [bool]((& $adb devices 2>$null) -match "`tdevice$")
+}
+# PnP VID/PID can stay stale while Android is running, so ask fastboot itself,
+# with a short timeout because "fastboot devices" waits forever without a device.
+function Test-Fastboot {
+    $psi = New-Object Diagnostics.ProcessStartInfo $fastboot, "devices"
+    $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true
+    $p = [Diagnostics.Process]::Start($psi)
+    $o = $p.StandardOutput.ReadToEndAsync(); $e = $p.StandardError.ReadToEndAsync()
+    if (-not $p.WaitForExit(3000)) { try { $p.Kill() } catch {}; return $false }
+    return [bool](($o.Result + $e.Result) -match 'fastboot')
+}
+function Wait-Fastboot([int]$seconds = 150) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
     while ($sw.Elapsed.TotalSeconds -lt $seconds) {
-        if (Test-Usb "VID_0E8D&PID_201C") { return $true }
-        if (-not $kicked -and (Test-Usb "VID_18D1|VID_0E8D&PID_2008")) {
-            & $adb reboot bootloader 2>$null | Out-Null; $kicked = $true   # Android is up: go to LK fastboot
+        if (Test-Adb) {
+            & $adb reboot bootloader 2>$null | Out-Null
+            Start-Sleep -Seconds 5
+            continue
         }
+        if (Test-Fastboot) { return $true }
         Start-Sleep -Milliseconds 500
     }
     return $false

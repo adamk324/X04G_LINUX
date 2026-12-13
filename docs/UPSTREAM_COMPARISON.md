@@ -43,6 +43,9 @@ Everything else in the suspect list (eFuse, HW RNG, thermal, DEVAPC, DRM/DSI,
 watchdog, IOMMU/SMI/CMDQ/MMSYS, pwrap, PM domains, MUSB, TPHY) is enabled in
 both configs.
 
-pmaports MRs `!8525`/`!8526` could not be fetched: the GitLab instance
-(`gitlab.postmarketos.org`) is behind an Anubis bot check. The gist contains the
-same config, so the comparison above is complete for the kernel.
+pmaports MRs `!8525`/`!8526` (pmaports moved to `gitlab.nura.eco/nura/pmaports`)
+are initramfs fixes, not device/kernel changes:
+`!8525` main/postmarketos-initramfs: fix leftover pbsplash call in debug_shell,
+`!8526` main/postmarketos-mkinitfs-hook-netboot: update show_splash calls for plymouth
+(both by lscorcia, tested on the X04G). The gist contains the kernel config, so the
+comparison above is complete for the kernel.
